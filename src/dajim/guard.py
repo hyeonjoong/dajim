@@ -16,6 +16,7 @@ from .sessions import Event, Session, read, tool_events
 SECONDS = 5
 CHILD = "DAJIM_GUARD_CHILD"
 MESSAGE = {"message", "final"}
+LONE = re.compile("[\ud800-\udfff]")
 
 
 def events_of(rule: Rule) -> list[str]:
@@ -76,16 +77,23 @@ def answer(rule: Rule, d: dict) -> dict:
 
 def check(file: str, rule_id: str, data: bytes) -> int:
     try:
+        d = json.loads(data.decode("utf-8"))
+        # Half of a surrogate pair cannot be part of a path or of the answer.
+        text = json.dumps(d, ensure_ascii=False)
+        if LONE.search(text):
+            d = json.loads(LONE.sub("\ufffd", text))
+    except ValueError:
+        return 0  # no event, so nothing to check
+    try:
         rule = next((r for r in load_rules(Path(file))[0] if r.id == rule_id), None)
         if rule is None:
             return 0  # the rule was removed or switched off
-        d = json.loads(data.decode("utf-8"))
         out = answer(rule, d) if isinstance(d, dict) else {}
     except Exception as e:  # say it, but do not stop the work
         print(f"dajim guard did not check anything: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
     if out:
-        sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8", "replace"))
         sys.stdout.buffer.flush()
     return 0
 

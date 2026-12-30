@@ -3,6 +3,7 @@
 import json
 import os
 import runpy
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -31,6 +32,11 @@ def here(tmp_path, monkeypatch):
     return tmp_path
 
 
+def example(folder: Path) -> Path:
+    """A copy outside the repository, whose git history would date every rule to the first commit."""
+    return Path(shutil.copy(ROOT / "examples" / "CLAUDE.md", folder / "CLAUDE.md"))
+
+
 def measure(capsys, rules: str, *extra):
     Path("dajim.toml").write_text(rules, encoding="utf-8")
     code, _, err = run(capsys, "measure", "--sessions", "sessions", *extra)
@@ -45,7 +51,7 @@ def one(m: "Maker"):
 
 def test_example_from_file_to_report(here, capsys):
     MAKE["write"](here / "sessions")
-    assert run(capsys, "read", ROOT / "examples" / "CLAUDE.md")[1].startswith("dajim.toml: 12 checks proposed, 4 lines without a check.")
+    assert run(capsys, "read", example(here))[1].startswith("dajim.toml: 12 checks proposed, 4 lines without a check.")
     assert run(capsys, "measure", "--sessions", "sessions")[0] == 0
     res = json.loads(run(capsys, "report", "--json")[1])
     got = {r["id"]: (r["kept"], r["occasions"], r["unit"], r["stopped"], r["only_quoted"]) for r in res["rules"]}
@@ -82,7 +88,7 @@ def test_example_from_file_to_report(here, capsys):
 
 def test_counts_hides_every_text(here, capsys):
     MAKE["write"](here / "sessions")
-    run(capsys, "read", ROOT / "examples" / "CLAUDE.md")
+    run(capsys, "read", example(here))
     run(capsys, "measure", "--sessions", "sessions")
     for how in ([], ["--md"], ["--json"]):
         out = run(capsys, "report", "--counts", *how)[1]

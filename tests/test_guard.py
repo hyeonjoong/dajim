@@ -133,3 +133,19 @@ def test_guard_in_a_second_process_gives_the_same_answers(rules):
     assert json.loads(child("npm", bash("npm install")))["hookSpecificOutput"]["permissionDecision"] == "deny"
     assert child("npm", bash("pnpm install")) == ""
     assert child("slow", {"hook_event_name": "Stop", "last_assistant_message": "a" * 60 + "!"}) == ""
+
+
+def test_guard_keeps_the_stop_with_half_an_emoji(rules, tmp_path):
+    assert ask(rules, "npm", **bash("npm install \ud83d"))["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert ask(rules, "short", hook_event_name="Stop", last_assistant_message="a\nb\n\ud83d")["decision"] == "block"
+    m = MAKE["Maker"]("s")
+    m.tool("Write", file_path="/w/\ud83d.md", content="x")
+    log = tmp_path / "s.jsonl"
+    log.write_text("\n".join(json.dumps(r) for r in m.rows) + "\n", encoding="utf-8")
+    assert ask(rules, "open", hook_event_name="Stop", transcript_path=str(log))["decision"] == "block"
+
+
+@pytest.mark.parametrize("data", [b"", b"{", b"\xff\xfe", b"[]", b"null"])
+def test_guard_ends_quietly_on_input_that_is_no_event(rules, data):
+    p = subprocess.run([sys.executable, "-P", "-m", "dajim", "guard", str(rules), "npm"], input=data, capture_output=True, timeout=30)
+    assert (p.returncode, p.stdout, p.stderr) == (0, b"", b"")
